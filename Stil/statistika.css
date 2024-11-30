@@ -1,0 +1,133 @@
+body {
+    background-color: #caeafc;
+    font-family: Arial, sans-serif;
+    margin: 0;
+    padding: 0;
+}
+
+iframe {
+    border: none; 
+    width: 100%;
+    height: 95px;
+}
+
+canvas {
+    width: 100%;
+    height: 100%;
+}
+
+h1, h2 {
+    margin-top: 20px;
+    color: #333;
+    margin-left: 5px;
+}
+
+input, label {
+    display: inline-block;
+    vertical-align: middle; 
+    font-size: 16px; 
+    border: 2px solid #3071ea;  /* debljina i boja ivice */
+    border-radius: 5px; /* zaobljeni uglovi */
+}
+
+label {
+    width: 300px; 
+    text-align: left; /* Poravnava tekst unutar labela */
+    margin-right: 10px; 
+    line-height: 30px; 
+    margin-left: 10px;
+    padding-left: 5px;
+}
+
+input {
+    width: 300px; 
+    height: 20px; 
+    padding: 5px; 
+}
+
+button {
+    cursor: pointer;
+    background-color: #4993bb;
+    color: white;
+    border: none;
+    padding: 5px 10px;
+    border-radius: 5px;
+    font-size: 17px;
+    margin-left: 5px;
+}
+
+#generišiHistogram {
+    display: block; 
+    margin: 0px auto; 
+    background-color: #4993bb; 
+    color: white;
+    border: none;
+    padding: 10px 20px; 
+    border-radius: 5px;
+    font-size: 17px;
+    cursor: pointer;
+}
+
+select {
+    width: 314px;
+    height: 30px; 
+    font-size: 14px;
+    padding: 5px; 
+    border: 2px solid #3071ea; 
+    border-radius: 5px; 
+    background-color: white; 
+    color: #333; 
+    margin-top: 5px; 
+}
+
+p, ul {
+    margin-top: 10px;
+}
+
+#rezultatOutlier, #rezultatProsjecneKvadrature {
+    background-color: #f0f8ff; 
+    padding: 10px;
+    border-radius: 5px;
+    border: 2px solid #3071ea;
+    margin-top: 10px;
+    font-size: 14px;
+    white-space: pre-wrap; 
+    color: #333;
+    word-wrap: break-word;
+    display: none;
+    margin-left: 20px; 
+    
+    font-weight: bold;
+    width: 100%;  
+    max-width: 600px;  
+    max-height: 400px;  
+}
+
+#listaMojihNekretnina {
+    background-color: #f0f8ff;  
+    padding: 10px;
+    border-radius: 5px;
+    border: 2px solid #3071ea;  
+    margin-top: 10px;
+    font-size: 14px;
+    color: #333;
+    list-style-type: none;  
+    white-space: pre-wrap; 
+    display: none;
+    width: 100%;  
+    max-width: 600px;  
+    max-height: 400px;  
+    overflow-y: auto;
+    margin-left: 20px; 
+   
+    font-weight: bold;
+}
+
+#listaMojihNekretnina li {
+    padding: 5px;
+    border-bottom: 1px solid #3071ea; 
+}
+
+#listaMojihNekretnina li:last-child {
+    border-bottom: none;  
+}

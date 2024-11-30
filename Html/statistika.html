@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="bs-BA">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Statistika</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="stylesheet" type="text/css" href="../Stil/statistika.css">
+</head>
+<body>
+    <iframe src="meni.html"></iframe>
+    <h1>Statistika Nekretnina</h1>
+
+    <!-- Prosječna kvadratura -->
+    <h2><i>Izračun prosječne kvadrature</i></h2>
+    <label for="kriterijKvadratura">Unesite kriterij (JSON format):</label>
+    <input type="text" id="kriterijKvadratura" placeholder='npr. {"tip_nekretnine":"Stan"}'>
+    <button id="izracunajProsjecnuKvadraturu">Izračunaj</button>
+    <p id="rezultatProsjecneKvadrature"></p>
+
+    <!-- Outlier -->
+    <h2><i>Pronalaženje outlier-a</i></h2>
+    <label for="kriterijOutlier">Unesite kriterij (JSON format):</label>
+    <input type="text" id="kriterijOutlier" placeholder='npr. {"tip_nekretnine":"Stan"}'><br>
+    <label for="nazivSvojstva">Izaberite svojstvo:</label>
+    <select id="nazivSvojstva">
+        <option value="kvadratura">Kvadratura</option>
+        <option value="cijena">Cijena</option>
+        <option value="godina_izgradnje">Godina izgradnje</option>
+        <option value="upiti.length">Broj upita</option>
+    </select>
+    <button id="pronadjiOutlier">Pronađi</button>
+    <p id="rezultatOutlier"></p>
+
+    <!-- Moje nekretnine -->
+    <h2><i>Moje nekretnine</i></h2>
+    <label for="korisnikId">Unesite ID korisnika:</label>
+    <input type="number" id="korisnikId">
+    <button id="prikaziMojeNekretnine">Prikaži</button>
+    <ul id="listaMojihNekretnina"></ul>
+
+    <!-- Histogram sekcija -->
+    <h2><i>Generisanje histograma</i></h2>
+    <label for="periodOd">Unesite početni period (yyyy):</label>
+    <input type="number" id="periodOd" placeholder='npr. 2005' name="periodOd">
+    <label for="periodDo">Unesite krajnji period (yyyy):</label>
+    <input type="number" id="periodDo" placeholder='npr. 2005' name="periodDo"><br><br>
+    
+    <label for="minCijena">Unesite minimalnu cijenu (u BAM):</label>
+    <input type="number" id="minCijena" placeholder='npr. 15000' name="minCijena">
+    <label for="maxCijena">Unesite maksimalnu cijenu (u BAM):</label>
+    <input type="number" id="maxCijena" placeholder='npr. 15000' name="maxCijena"><br><br>
+
+    <button id="generišiHistogram">Iscrtaj histogram</button>
+    <canvas id="histogram"></canvas>
+
+    <script src="../Skripte/SpisakNekretnina.js"></script>
+    <script src="../Skripte/StatistikaNekretnina.js"></script>
+    <script src="../Skripte/statistika.js"></script>
+</body>
+
+</html>
