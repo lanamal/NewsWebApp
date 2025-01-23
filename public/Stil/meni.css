@@ -13,16 +13,19 @@ ul {
     overflow: hidden;
     display: flex;
     justify-content: center;
+    flex-wrap: wrap;
 }
 
 li {
-    margin-right: 20px;
+    margin-right: 10px;
+    margin-left: 0;
 }
 
 li a {
     display: flex;
     flex-direction: column;
     align-items: center;
+    justify-content: center;
     color: white;
     text-align: center;
     padding: 14px 16px;
@@ -36,10 +39,24 @@ li a:hover {
 
 /* za ikonice */
 .icon {
-    margin-top: 5px;
+    display: flex;
+    align-items: center;
+    margin-top: 5px 5px;
     width: 44px;
     height: 44px;
     transition: transform 1s ease-in-out;
+}
+
+#nekretnineLink img {
+    margin-left: 10px; 
+}
+
+#prijavaLink img {
+    margin-left: 3px; 
+}
+
+#odjavaLink img {
+    margin-left: 3px; 
 }
 
 li a:hover .icon {
@@ -48,4 +65,8 @@ li a:hover .icon {
 
 li a:hover span {
     display: none;
+}
+
+* {
+    box-sizing: border-box;
 }
