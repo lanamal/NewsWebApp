@@ -47,37 +47,32 @@ const PoziviAjax = (() => {
 
     // ažurira podatke loginovanog korisnika
     function impl_putKorisnik(noviPodaci, fnCallback) {
-        // Check if user is authenticated
-        if (!req.session.username) {
-            // User is not logged in
-            return fnCallback({ status: 401, statusText: 'Neautorizovan pristup' }, null);
-        }
+        let ajax = new XMLHttpRequest();
+    
+        ajax.onreadystatechange = function () {
+            if (ajax.readyState == 4) {
+                if (ajax.status == 200) {
+                    console.log('Uspješan zahtjev, status 200');
+                    fnCallback(null, JSON.parse(ajax.responseText));
+                } else if (ajax.status == 401) {
+                    console.log('Neuspješan zahtjev, status 401');
+                    fnCallback("error", null);  
+                } else if (ajax.status == 500) {
+                    console.log('Greška servera, status 500');
+                    fnCallback("server_error", null);
+                } else {
+                    console.log('Nepoznat status:', ajax.status);
+                    fnCallback("unknown_error", null);
+                }
+            }
+        };
 
-        // Get data from request body
-        const { ime, prezime, username, password } = noviPodaci;
-
-        // Read user data from the JSON file
-        const users = readJsonFile('korisnici');
-
-        // Find the user by username
-        const loggedInUser = users.find((user) => user.username === req.session.username);
-
-        if (!loggedInUser) {
-            // User not found (should not happen if users are correctly managed)
-            return fnCallback({ status: 401, statusText: 'Neautorizovan pristup' }, null);
-        }
-
-        // Update user data with the provided values
-        if (ime) loggedInUser.ime = ime;
-        if (prezime) loggedInUser.prezime = prezime;
-        if (username) loggedInUser.adresa = adresa;
-        if (password) loggedInUser.brojTelefona = brojTelefona;
-
-        // Save the updated user data back to the JSON file
-        saveJsonFile('korisnici', users);
-
-        fnCallback(null, { poruka: 'Podaci su uspješno ažurirani' });
+        ajax.open("PUT", "http://localhost:3000/korisnik", true);
+        ajax.setRequestHeader("Content-Type", "application/json");
+    
+        ajax.send(JSON.stringify(noviPodaci));
     }
+    
 
     // dodaje novi upit za trenutno loginovanog korisnika - promjena
     function impl_postUpit(nekretnina_id, tekst_upita, fnCallback) {
@@ -134,24 +129,27 @@ const PoziviAjax = (() => {
     }
 
     function impl_getNekretnine(fnCallback) {
-        // Koristimo AJAX poziv da bismo dohvatili podatke s servera
-        ajaxRequest('GET', '/nekretnine', null, (error, data) => {
-            // Ako se dogodi greška pri dohvaćanju podataka, proslijedi grešku kroz callback
-            if (error) {
-                fnCallback(error, null);
-            } else {
-                // Ako su podaci uspješno dohvaćeni, parsiraj JSON i proslijedi ih kroz callback
-                try {
-                    const nekretnine = JSON.parse(data);
-                    fnCallback(null, nekretnine);
-                } catch (parseError) {
-                    // Ako se dogodi greška pri parsiranju JSON-a, proslijedi grešku kroz callback
-                    fnCallback(parseError, null);
+        const ajax = new XMLHttpRequest();
+    
+        ajax.onreadystatechange = function () {
+            if (ajax.readyState === 4) {
+                if (ajax.status === 200) {
+                    try {
+                        const nekretnine = JSON.parse(ajax.responseText);
+                        fnCallback(null, nekretnine);
+                    } catch (parseError) {
+                        fnCallback(parseError, null);
+                    }
+                } else {
+                    fnCallback({ status: ajax.status, statusText: ajax.statusText }, null);
                 }
             }
-        });
-    }
+        };
 
+        ajax.open("GET", "http://localhost:3000/nekretnine", true);
+        ajax.send();
+    }
+    
     //za moje upite
     function impl_mojiUpiti(fnCallback) {
         const ajax = new XMLHttpRequest();
@@ -260,6 +258,123 @@ const PoziviAjax = (() => {
         ajax.send()
     }
 
+    // nova metoda za dobijanje interesovanja za nekretninu
+    function impl_getInteresovanja(nekretnina_id, fnCallback) {
+        const ajax = new XMLHttpRequest();
+    
+        ajax.onreadystatechange = function () {
+            if (ajax.readyState === 4) {
+                if (ajax.status === 200) {
+                    fnCallback(null, JSON.parse(ajax.responseText));
+                } else if (ajax.status === 404) {
+                    fnCallback({ status: 404, statusText: 'Nekretnina nije pronađena' }, null);
+                } else {
+                    fnCallback({ status: ajax.status, statusText: ajax.statusText }, null);
+                }
+            }
+        };
+    
+        ajax.open("GET", `http://localhost:3000/nekretnina/${nekretnina_id}/interesovanja`, true);
+        ajax.send();
+    }
+
+    //Dodajemo funkciju za slanje ponude na rutu /nekretnina/:id/ponuda
+    function impl_postPonuda(nekretninaId, tekst, ponudaCijene, datumPonude, idVezanePonude, odbijenaPonuda, fnCallback) {
+        const ajax = new XMLHttpRequest();
+        
+        const requestBody = {
+            tekst: tekst,
+            ponudaCijene: ponudaCijene,
+            datumPonude: datumPonude,
+            idVezanePonude: idVezanePonude,
+            odbijenaPonuda: odbijenaPonuda
+        };
+
+        ajax.onreadystatechange = function () {
+            if (ajax.readyState === 4) {
+                if (ajax.status === 201) {
+                    fnCallback(null, JSON.parse(ajax.responseText));
+                } else if (ajax.status === 400) {
+                    fnCallback({ status: 400, statusText: ajax.statusText }, null);
+                } else if (ajax.status === 404) {
+                    fnCallback({ status: 404, statusText: 'Nekretnina nije pronađena' }, null);
+                } else if (ajax.status === 500) {
+                    fnCallback({ status: 500, statusText: 'Greška servera' }, null);
+                } else {
+                    fnCallback({ status: ajax.status, statusText: ajax.statusText }, null);
+                }
+            }
+        };
+
+        ajax.open("POST", `http://localhost:3000/nekretnina/${nekretninaId}/ponuda`, true);
+        ajax.setRequestHeader("Content-Type", "application/json");
+
+        ajax.send(JSON.stringify(requestBody));
+    }
+
+    //Funkcija za slanje zahtjeva na rutu /nekretnina/:id/zahtjev
+    function impl_postZahtjev(nekretninaId, tekst, trazeniDatum, fnCallback) {
+        const ajax = new XMLHttpRequest();
+        const requestBody = {
+            tekst: tekst,
+            trazeniDatum: trazeniDatum
+        };
+
+        ajax.onreadystatechange = function () {
+            if (ajax.readyState === 4) {
+                if (ajax.status === 201) {
+                    fnCallback(null, JSON.parse(ajax.responseText));
+                } else if (ajax.status === 400) {
+                    fnCallback({ status: 400, statusText: ajax.statusText }, null);
+                } else if (ajax.status === 404) {
+                    fnCallback({ status: 404, statusText: 'Nekretnina nije pronađena' }, null);
+                } else if (ajax.status === 500) {
+                    fnCallback({ status: 500, statusText: 'Greška servera' }, null);
+                } else {
+                    fnCallback({ status: ajax.status, statusText: ajax.statusText }, null);
+                }
+            }
+        };
+
+        ajax.open("POST", `http://localhost:3000/nekretnina/${nekretninaId}/zahtjev`, true);
+        ajax.setRequestHeader("Content-Type", "application/json");
+
+        ajax.send(JSON.stringify(requestBody));
+    }
+
+    //Funkcija za ažuriranje zahtjeva na ruti /nekretnina/:id/zahtjev/:zid
+    function impl_putZahtjev(nekretninaId, zahtjevId, odobren, addToTekst, fnCallback) {
+        const ajax = new XMLHttpRequest();
+        const requestBody = {
+            odobren: odobren,
+            addToTekst: addToTekst
+        };
+
+        ajax.onreadystatechange = function () {
+            if (ajax.readyState === 4) {
+                if (ajax.status === 200) {
+                    fnCallback(null, JSON.parse(ajax.responseText));
+                } else if (ajax.status === 400) {
+                    fnCallback({ status: 400, statusText: ajax.statusText }, null);
+                } else if (ajax.status === 403) {
+                    fnCallback({ status: 403, statusText: 'Nemate prava za ovu akciju' }, null);
+                } else if (ajax.status === 404) {
+                    fnCallback({ status: 404, statusText: 'Zahtjev nije pronađen' }, null);
+                } else if (ajax.status === 500) {
+                    fnCallback({ status: 500, statusText: 'Greška servera' }, null);
+                } else {
+                    fnCallback({ status: ajax.status, statusText: ajax.statusText }, null);
+                }
+            }
+        };
+
+        ajax.open("PUT", `http://localhost:3000/nekretnina/${nekretninaId}/zahtjev/${zahtjevId}`, true);
+        ajax.setRequestHeader("Content-Type", "application/json");
+
+        ajax.send(JSON.stringify(requestBody));
+    }
+
+
     return {
         postLogin: impl_postLogin,
         postLogout: impl_postLogout,
@@ -270,6 +385,10 @@ const PoziviAjax = (() => {
         getTopNekretnine: impl_topNekretnina,
         getMojiUpiti: impl_mojiUpiti,
         getIDNekretnine: impl_getIDNekretnine,
-        getNextUpiti: impl_getNextUpiti
+        getNextUpiti: impl_getNextUpiti,
+        getInteresovanja: impl_getInteresovanja,
+        postPonuda: impl_postPonuda,
+        postZahtjev: impl_postZahtjev,
+        putZahtjev: impl_putZahtjev
     };
 })();

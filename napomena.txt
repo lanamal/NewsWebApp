@@ -1,10 +1,5 @@
-Dodani su određeni fajlovi iz početnog foldera (html i js).
-Kreiran je jedan novi username i password putem logike hashiranja kako bi moglo biti obavljeno testiranje ruta i aplikacije.
-Dodane su i dvije nekretnine s prošle spirale radi testiranja.
-Povezan je nekretnine.html sa detalji.html (oni su ujedno ukinuti iz menija te im se pristupa putem dugmeta Detalji u nekretninama).
-Nakon toga ide se na stranu sa istim stilom kao i izvorni detalji.html, ali sada su popunjeni stvarnim podacima za odabranu nekretninu
-(u ruti je naglašeno koji je id nekretnine).
-Na dnu, u kontejneru, su prikazani upiti, gdje je potrebno prvo izlistati sve upite sa servera (pritiskom Next) a potom korisnik bude 
-putem alerta obaviješten da su učitani svi upiti i onda se može normalno ići naprijed/nazad kroz carousel.
-Što se tiče top lokacije, ona je dodana kao klikabilan link u dijelu lokacija za datu nekretninu i pritiskom na nju briše/skriva se sav 
-sadržaj s stranice detalji i prikazuje se u kontejneru detalji json file s top 5 nekretnina ili manje ako ih nema toliko. 
+Dodane su tabele i veze te slogovi za provjeru.
+Sve stare rute su ispravljene da rade s bazom te je PoziviAjax skripta
+također modificirana.
+Dodane su nove rute u index i PoziviAjax, ali nije implementirano ništa 
+u skripti detalji od novih funkcionalnosti.

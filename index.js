@@ -3,6 +3,7 @@ const session = require("express-session");
 const path = require('path');
 const fs = require('fs').promises; // Using asynchronus API for file read and write
 const bcrypt = require('bcrypt');
+const db = require('./data/db.js')
 
 const app = express();
 const PORT = 3000;
@@ -76,78 +77,84 @@ async function saveJsonFile(filename, data) {
 Checks if the user exists and if the password is correct based on korisnici.json data. 
 If the data is correct, the username is saved in the session and a success message is sent.
 */
-//Memorija za praćenje pokušaja prijave
 const loginAttempts = new Map();
+const maxAttempts = 3;
+const blockDuration = 60000; // 1 minut
+const logFilePath = path.join(__dirname, 'data', 'prijave.txt');
 
 app.post('/login', async (req, res) => {
-  const jsonObj = req.body;
-  const username = jsonObj.username;
-  const maxAttempts = 3;
-  const blockDuration = 60000;
-  const logFilePath = path.join(__dirname, 'data', 'prijave.txt');
+  const { username, password } = req.body;
 
   try {
     const now = Date.now();
 
     if (loginAttempts.has(username)) {
       const userStatus = loginAttempts.get(username);
-
       if (userStatus.blockedUntil && now < userStatus.blockedUntil) {
-        return res.status(429).json({ greska: "Previse neuspjesnih pokusaja. Pokusajte ponovo za 1 minutu." });
+        return res.status(429).json({
+          greska: "Previse neuspjesnih pokusaja. Pokusajte ponovo za 1 minutu."
+        });
       }
     }
 
-    const data = await fs.readFile(path.join(__dirname, 'data', 'korisnici.json'), 'utf-8');
-    const korisnici = JSON.parse(data);
+    const korisnik = await db.Korisnik.findOne({ where: { username } });
 
-    let isLoginSuccessful = false;
-
-    for (const korisnik of korisnici) {
-      if (korisnik.username === username) {
-        const isPasswordMatched = await bcrypt.compare(jsonObj.password, korisnik.password);
-
-        if (isPasswordMatched) {
-          req.session.username = korisnik.username;
-          isLoginSuccessful = true;
-
-          loginAttempts.delete(username);
-          break;
-        }
-      }
+    if (!korisnik) {
+      await logFailedAttempt(username, false);
+      return handleFailedLogin(username, res);
     }
 
-    const logEntry = `[${new Date().toISOString()}] - username: "${username}" - status: "${isLoginSuccessful ? 'uspješno' : 'neuspješno'}"\n`;
-    await fs.appendFile(logFilePath, logEntry, 'utf-8');
+    // Provera lozinke
+    const isPasswordMatched = await bcrypt.compare(password, korisnik.password);
 
-    if (isLoginSuccessful) {
+    if (isPasswordMatched) {
+      req.session.username = korisnik.username;
+
+      loginAttempts.delete(username);
+      await logFailedAttempt(username, true);
+
       return res.json({ poruka: 'Uspješna prijava' });
-    }
-
-    if (!loginAttempts.has(username)) {
-      loginAttempts.set(username, { attempts: 1 });
     } else {
-      const userStatus = loginAttempts.get(username);
-      userStatus.attempts += 1;
-
-      if (userStatus.attempts >= maxAttempts) {
-        userStatus.blockedUntil = now + blockDuration;
-      }
-
-      loginAttempts.set(username, userStatus);
+      await logFailedAttempt(username, false);
+      return handleFailedLogin(username, res);
     }
-
-    const userStatus = loginAttempts.get(username);
-    if (userStatus.blockedUntil && now < userStatus.blockedUntil) {
-      return res.status(429).json({ greska: "Previse neuspjesnih pokusaja. Pokusajte ponovo za 1 minutu." });
-    }
-
-    res.json({ poruka: 'Neuspješna prijava' });
 
   } catch (error) {
-    console.error('Error during login:', error);
-    res.status(500).json({ greska: 'Internal Server Error' });
+    console.error('Greška tokom prijave:', error);
+    res.status(500).json({ greska: 'Interna greška servera' });
   }
 });
+
+async function logFailedAttempt(username, isSuccessful) {
+  const logEntry = `[${new Date().toISOString()}] - username: "${username}" - status: "${isSuccessful ? 'uspješno' : 'neuspješno'}"\n`;
+  await fs.appendFile(logFilePath, logEntry, 'utf-8');
+}
+
+function handleFailedLogin(username, res) {
+  const now = Date.now();
+
+  if (!loginAttempts.has(username)) {
+    loginAttempts.set(username, { attempts: 1 });
+  } else {
+    const userStatus = loginAttempts.get(username);
+    userStatus.attempts += 1;
+
+    if (userStatus.attempts >= maxAttempts) {
+      userStatus.blockedUntil = now + blockDuration;
+    }
+
+    loginAttempts.set(username, userStatus);
+  }
+
+  const userStatus = loginAttempts.get(username);
+  if (userStatus.blockedUntil && now < userStatus.blockedUntil) {
+    return res.status(429).json({
+      greska: "Previse neuspjesnih pokusaja. Pokusajte ponovo za 1 minutu."
+    });
+  }
+
+  return res.json({ poruka: 'Neuspješna prijava' });
+}
 
 //nova ruta - /nekretnine/top5?lokacija=LOKACIJA
 app.get('/nekretnine/top5', async (req, res) => {
@@ -158,13 +165,11 @@ app.get('/nekretnine/top5', async (req, res) => {
   }
 
   try {
-    const data = await fs.readFile(path.join(__dirname, 'data', 'nekretnine.json'), 'utf-8');
-    const nekretnine = JSON.parse(data);
-
-    const filtriraneNekretnine = nekretnine
-      .filter(nekretnina => nekretnina.lokacija === lokacija)
-      .sort((a, b) => new Date(b.datumObjave) - new Date(a.datumObjave))
-      .slice(0, 5);
+    const filtriraneNekretnine = await db.Nekretnina.findAll({
+      where: { lokacija },
+      order: [['datum_objave', 'DESC']],
+      limit: 5,
+    });
 
     res.status(200).json(filtriraneNekretnine);
   } catch (error) {
@@ -199,39 +204,25 @@ Returns currently logged user data. First takes the username from the session an
 from the .json file.
 */
 app.get('/korisnik', async (req, res) => {
-  // Check if the username is present in the session
   if (!req.session.username) {
-    // User is not logged in
     return res.status(401).json({ greska: 'Neautorizovan pristup' });
   }
 
-  // User is logged in, fetch additional user data
   const username = req.session.username;
 
   try {
-    // Read user data from the JSON file
-    const users = await readJsonFile('korisnici');
+    const korisnik = await db.Korisnik.findOne({
+      where: { username: username },
+      attributes: ['id', 'ime', 'prezime', 'username'], 
+    });
 
-    // Find the user by username
-    const user = users.find((u) => u.username === username);
-
-    if (!user) {
-      // User not found (should not happen if users are correctly managed)
-      return res.status(401).json({ greska: 'Neautorizovan pristup' });
+    if (!korisnik) {
+      return res.status(404).json({ greska: 'Korisnik nije pronađen' });
     }
 
-    // Send user data
-    const userData = {
-      id: user.id,
-      ime: user.ime,
-      prezime: user.prezime,
-      username: user.username,
-      password: user.password // Should exclude the password for security reasons
-    };
-
-    res.status(200).json(userData);
+    res.status(200).json(korisnik);
   } catch (error) {
-    console.error('Error fetching user data:', error);
+    console.error('Greška prilikom dohvaćanja korisničkih podataka:', error);
     res.status(500).json({ greska: 'Internal Server Error' });
   }
 });
@@ -240,55 +231,48 @@ app.get('/korisnik', async (req, res) => {
 Allows logged user to make a request for a property
 */
 app.post('/upit', async (req, res) => {
-  // Check if the user is authenticated
   if (!req.session.username) {
-    console.log('Session data in /upit:', req.session); // Dodano za debug
-    // User is not logged in
+    console.log('Session data in /upit:', req.session); // Debug
     return res.status(401).json({ greska: 'Neautorizovan pristup' });
   }
 
-  // Get data from the request body
   const { nekretnina_id, tekst_upita } = req.body;
 
   try {
-    // Read user data from the JSON file
-    const users = await readJsonFile('korisnici');
-    console.log('Loaded users:', users);
+    const korisnik = await db.Korisnik.findOne({
+      where: { username: req.session.username },
+    });
 
-    // Read properties data from the JSON file
-    const nekretnine = await readJsonFile('nekretnine');
+    if (!korisnik) {
+      return res.status(401).json({ greska: 'Neautorizovan pristup' });
+    }
 
-    // Find the user by username
-    const loggedInUser = users.find((user) => user.username === req.session.username);
-
-    // Check if the property with nekretnina_id exists
-    const nekretnina = nekretnine.find((property) => property.id === nekretnina_id);
+    const nekretnina = await db.Nekretnina.findByPk(nekretnina_id);
 
     if (!nekretnina) {
-      // Property not found
       return res.status(400).json({ greska: `Nekretnina sa id-em ${nekretnina_id} ne postoji` });
     }
 
-    // Check how many queries the user has made for this property
-    const userQueries = nekretnina.upiti.filter((query) => query.korisnik_id === loggedInUser.id);
-
-    if (userQueries.length >= 3) {
-      // User has made 3 or more queries for this property
-      return res.status(429).json({ greska: 'Previse upita za istu nekretninu.' });
-    }
-
-    // Add a new query to the property's queries array
-    nekretnina.upiti.push({
-      korisnik_id: loggedInUser.id,
-      tekst_upita: tekst_upita
+    const brojUpita = await db.Upit.count({
+      where: {
+        korisnikId: korisnik.id,
+        nekretninaId: nekretnina_id,
+      },
     });
 
-    // Save the updated properties data back to the JSON file
-    await saveJsonFile('nekretnine', nekretnine);
+    if (brojUpita >= 3) {
+      return res.status(429).json({ greska: 'Previše upita za istu nekretninu.' });
+    }
+
+    await db.Upit.create({
+      tekst_upita: tekst_upita,
+      korisnikId: korisnik.id,
+      nekretninaId: nekretnina_id,
+    });
 
     res.status(200).json({ poruka: 'Upit je uspješno dodan' });
   } catch (error) {
-    console.error('Error processing query:', error);
+    console.error('Greška prilikom obrade upita:', error);
     res.status(500).json({ greska: 'Internal Server Error' });
   }
 });
@@ -300,29 +284,35 @@ app.get('/upiti/moji', async (req, res) => {
   }
 
   try {
-    const users = await readJsonFile('korisnici');
-    const nekretnine = await readJsonFile('nekretnine');
+    const korisnik = await db.Korisnik.findOne({
+      where: { username: req.session.username },
+    });
 
-    const loggedInUser = users.find((user) => user.username === req.session.username);
-
-    if (!loggedInUser) {
+    if (!korisnik) {
       return res.status(401).json({ greska: 'Neautorizovan pristup' });
     }
 
-    const userQueries = nekretnine.flatMap((property) =>
-      property.upiti.filter((query) => query.korisnik_id === loggedInUser.id)
-    );
+    const upiti = await db.Upit.findAll({
+      where: { korisnikId: korisnik.id },
+      include: [
+        {
+          model: db.Nekretnina,
+          attributes: ['id', 'naziv'],
+        },
+      ],
+    });
 
-    if (userQueries.length === 0) {
-      return res.status(404).json([]);
+    if (upiti.length === 0) {
+      return res.status(404).json([]); 
     }
 
-    const upiti = userQueries.map((query) => ({
-      id_nekretnine: query.korisnik_id === loggedInUser.id ? nekretnine.find(property => property.upiti.includes(query)).id : null,
-      tekst_upita: query.tekst_upita,
+    const rezultat = upiti.map((upit) => ({
+      id_nekretnine: upit.Nekretnina.id,
+      naziv_nekretnine: upit.Nekretnina.naziv,
+      tekst_upita: upit.tekst_upita,
     }));
 
-    return res.status(200).json(upiti);
+    return res.status(200).json(rezultat);
   } catch (error) {
     console.error('Greška prilikom obrade upita:', error);
     res.status(500).json({ greska: 'Internal Server Error' });
@@ -333,42 +323,34 @@ app.get('/upiti/moji', async (req, res) => {
 Updates any user field
 */
 app.put('/korisnik', async (req, res) => {
-  // Check if the user is authenticated
   if (!req.session.username) {
-    // User is not logged in
     return res.status(401).json({ greska: 'Neautorizovan pristup' });
   }
 
-  // Get data from the request body
   const { ime, prezime, username, password } = req.body;
 
   try {
-    // Read user data from the JSON file
-    const users = await readJsonFile('korisnici');
+    const korisnik = await db.Korisnik.findOne({
+      where: { username: req.session.username },
+    });
 
-    // Find the user by username
-    const loggedInUser = users.find((user) => user.username === req.session.username);
-
-    if (!loggedInUser) {
-      // User not found (should not happen if users are correctly managed)
+    if (!korisnik) {
       return res.status(401).json({ greska: 'Neautorizovan pristup' });
     }
 
-    // Update user data with the provided values
-    if (ime) loggedInUser.ime = ime;
-    if (prezime) loggedInUser.prezime = prezime;
-    if (username) loggedInUser.username = username;
+    if (ime) korisnik.ime = ime;
+    if (prezime) korisnik.prezime = prezime;
+    if (username) korisnik.username = username;
     if (password) {
-      // Hash the new password
       const hashedPassword = await bcrypt.hash(password, 10);
-      loggedInUser.password = hashedPassword;
+      korisnik.password = hashedPassword;
     }
 
-    // Save the updated user data back to the JSON file
-    await saveJsonFile('korisnici', users);
+    await korisnik.save();
+
     res.status(200).json({ poruka: 'Podaci su uspješno ažurirani' });
   } catch (error) {
-    console.error('Error updating user data:', error);
+    console.error('Greška prilikom ažuriranja podataka korisnika:', error);
     res.status(500).json({ greska: 'Internal Server Error' });
   }
 });
@@ -378,27 +360,31 @@ Returns all properties from the file.
 */
 app.get('/nekretnine', async (req, res) => {
   try {
-    const nekretnineData = await readJsonFile('nekretnine');
-    res.json(nekretnineData);
+    const nekretnine = await db.Nekretnina.findAll();
+    res.json(nekretnine);
   } catch (error) {
-    console.error('Error fetching properties data:', error);
+    console.error('Greška prilikom preuzimanja podataka o nekretninama:', error);
     res.status(500).json({ greska: 'Internal Server Error' });
   }
 });
 
 //nova ruta - /nekretnina/:id
 app.get('/nekretnina/:id', async (req, res) => {
-  const nekretninaId = parseInt(req.params.id); 
+  const nekretninaId = parseInt(req.params.id);
 
   try {
-    const nekretnine = await readJsonFile('nekretnine');
-    const nekretnina = nekretnine.find((property) => property.id === nekretninaId);
+    const nekretnina = await db.Nekretnina.findOne({
+      where: { id: nekretninaId },
+      include: {
+        model: db.Upit, 
+        limit: 3,       
+        order: [['createdAt', 'DESC']]
+      }
+    });
 
     if (!nekretnina) {
       return res.status(404).json({ greska: `Nekretnina sa ID-em ${nekretninaId} nije pronađena` });
     }
-
-    const poslednjiUpiti = nekretnina.upiti.slice(-3); 
 
     const detaljiNekretnine = {
       id: nekretnina.id,
@@ -411,7 +397,7 @@ app.get('/nekretnina/:id', async (req, res) => {
       godina_izgradnje: nekretnina.godina_izgradnje,
       datum_objave: nekretnina.datum_objave,
       opis: nekretnina.opis,
-      upiti: poslednjiUpiti.map((query) => ({
+      upiti: nekretnina.Upits.map((query) => ({
         korisnik_id: query.korisnik_id,
         tekst_upita: query.tekst_upita
       }))
@@ -427,37 +413,166 @@ app.get('/nekretnina/:id', async (req, res) => {
 //nova ruta - /next/upiti/nekretnina:id?page=PAGE
 app.get('/next/upiti/nekretnina:id', async (req, res) => {
   const nekretninaId = parseInt(req.params.id);
-  const page = parseInt(req.query.page);
+  const page = parseInt(req.query.page) || 1;  
   const upitiPerPage = 3;
+  const offset = (page - 1) * upitiPerPage;
 
   try {
-      const data = await fs.readFile(path.join(__dirname, 'data', 'nekretnine.json'), 'utf-8');
-      const nekretnine = JSON.parse(data);
-      const nekretnina = nekretnine.find(n => n.id === nekretninaId);
-
-      if (!nekretnina) {
-          return res.status(404).json([]);
+    const nekretnina = await db.Nekretnina.findOne({
+      where: { id: nekretninaId },
+      include: {
+        model: db.Upit,
+        limit: upitiPerPage,
+        offset: offset,
+        order: [['createdAt', 'DESC']] 
       }
+    });
 
-      const upiti = nekretnina.upiti;
-      console.log(`Broj upita: ${upiti.length}, Page: ${page}`);
-      const startIndex = page * upitiPerPage;
-      const endIndex = startIndex + upitiPerPage;
-      const nextUpiti = upiti.slice(startIndex, endIndex);
+    if (!nekretnina) {
+      return res.status(404).json([]); 
+    }
 
-      if (nextUpiti.length === 0) {
-          return res.status(404).json([]);
-      }
+    const response = nekretnina.Upits.map(u => ({
+      korisnik_id: u.korisnik_id,
+      tekst_upita: u.tekst_upita
+    }));
 
-      const response = nextUpiti.map(u => ({
-          korisnik_id: u.korisnik_id,
-          tekst_upita: u.tekst_upita
-      }));
-
-      return res.status(200).json(response);
+    return res.status(200).json(response);
   } catch (error) {
-      console.error('Greška prilikom čitanja podataka:', error);
-      return res.status(500).json({ greska: 'Internal Server Error' });
+    console.error('Greška prilikom čitanja podataka:', error);
+    return res.status(500).json({ greska: 'Internal Server Error' });
+  }
+});
+
+//nova ruta
+app.get('/nekretnina/:id/interesovanja', async (req, res) => {
+  try {
+    const nekretninaId = req.params.id;
+    const nekretnina = await db.Nekretnina.findByPk(nekretninaId);
+
+    if (!nekretnina) {
+      return res.status(404).json({ message: 'Nekretnina nije pronađena!' });
+    }
+
+    const interesovanja = await nekretnina.getInteresovanja();
+
+    res.status(200).json(interesovanja);
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ message: 'Došlo je do greške.' });
+  }
+});
+
+//nova ruta
+app.post('/nekretnina/:id/ponuda', async (req, res) => {
+  try {
+    const nekretninaId = req.params.id;
+    const { tekst, ponudaCijene, datumPonude, idVezanePonude, odbijenaPonuda } = req.body;
+
+    const nekretnina = await db.Nekretnina.findByPk(nekretninaId);
+    if (!nekretnina) {
+      return res.status(404).json({ message: 'Nekretnina nije pronađena!' });
+    }
+
+    const ponude = await db.Ponuda.findAll({ where: { nekretninaId } });
+    const imaOdbijenihPonuda = ponude.some(ponuda => ponuda.odbijenaPonuda === true);
+    if (imaOdbijenihPonuda) {
+      return res.status(400).json({ message: 'Nove ponude nisu dozvoljene jer je neka ponuda odbijena!' });
+    }
+
+    if (idVezanePonude) {
+      const vezanaPonuda = await db.Ponuda.findByPk(idVezanePonude);
+      if (!vezanaPonuda) {
+        return res.status(404).json({ message: 'Vezana ponuda nije pronađena!' });
+      }
+
+      if (vezanaPonuda.odbijenaPonuda) {
+        return res.status(400).json({ message: 'Nema mogućnosti za odgovor na odbijenu ponudu!' });
+      }
+    }
+
+    const novaPonuda = await db.Ponuda.create({
+      tekst,
+      cijenaPonude: ponudaCijene,
+      datumPonude,
+      nekretninaId,
+      idVezanePonude: idVezanePonude || null,
+      odbijenaPonuda,
+    });
+
+    res.status(201).json(novaPonuda);
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ message: 'Došlo je do greške.' });
+  }
+});
+
+//nova ruta
+app.post('/nekretnina/:id/zahtjev', async (req, res) => {
+  try {
+    const nekretninaId = req.params.id;
+    const { tekst, trazeniDatum } = req.body;
+
+    const nekretnina = await db.Nekretnina.findByPk(nekretninaId);
+    if (!nekretnina) {
+      return res.status(404).json({ message: 'Nekretnina nije pronađena!' });
+    }
+
+    const currentDate = new Date();
+    const trazeniDateObj = new Date(trazeniDatum);
+    if (trazeniDateObj < currentDate) {
+      return res.status(400).json({ message: 'Traženi datum ne može biti raniji od trenutnog datuma!' });
+    }
+
+    const noviZahtjev = await db.Zahtjev.create({
+      tekst,
+      trazeniDatum: trazeniDateObj,
+      nekretninaId,
+    });
+
+    res.status(201).json(noviZahtjev);
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ message: 'Došlo je do greške prilikom kreiranja zahtjeva.' });
+  }
+});
+
+//nova ruta
+app.put('/nekretnina/:id/zahtjev/:zid', async (req, res) => {
+  try {
+    const { id, zid } = req.params;
+    const { odobren, addToTekst } = req.body;
+
+    const korisnikId = req.user.id; 
+    const korisnik = await db.Korisnik.findByPk(korisnikId);
+
+    if (!korisnik || !korisnik.admin) {
+      return res.status(403).json({ message: 'Nemate prava za ovu akciju!' });
+    }
+
+    const zahtjev = await db.Zahtjev.findByPk(zid);
+    if (!zahtjev) {
+      return res.status(404).json({ message: 'Zahtjev nije pronađen!' });
+    }
+
+    if (odobren === false && !addToTekst) {
+      return res.status(400).json({ message: 'Kada je zahtjev odbijen, mora biti poslan odgovor u addToTekst.' });
+    }
+
+    let noviTekst = zahtjev.tekst;
+    if (addToTekst) {
+      noviTekst += ` ODGOVOR ADMINA: ${addToTekst}`;
+    }
+
+    await zahtjev.update({
+      odobren,
+      tekst: noviTekst,
+    });
+
+    res.status(200).json(zahtjev);
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ message: 'Došlo je do greške prilikom ažuriranja zahtjeva.' });
   }
 });
 
